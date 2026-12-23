@@ -51,8 +51,9 @@ export function generateToken() {
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
+export const isValidSyncToken = (token) => typeof token === 'string' && /^[A-Za-z0-9_-]{32,128}$/.test(token);
 const endpoint = (cfg) => `${cfg.url.replace(/\/+$/, '')}/sync/${cfg.token}`;
-const isConfigured = (cfg) => Boolean(cfg?.enabled && /^https?:\/\//.test(cfg.url || '') && /^[A-Za-z0-9_-]{32,128}$/.test(cfg.token || ''));
+const isConfigured = (cfg) => Boolean(cfg?.enabled && /^https?:\/\//.test(cfg.url || '') && isValidSyncToken(cfg.token));
 export const isSyncConfigured = () => isConfigured(getSyncConfig());
 const signature = (state) => state ? JSON.stringify([state._deviceId, state._revision, state._updatedAt]) : null;
 const validRemote = (state) => state === null || Boolean(state && typeof state === 'object' && !Array.isArray(state)
@@ -119,7 +120,14 @@ async function performPush({ timeoutMs = 10000, force = false } = {}) {
       return { ok: false, reason: conflict(local, remote) };
     }
     if (!same) {
-      if (force && remote) saveConflict(local, remote);
+      if (force && remote) {
+        try {
+          saveConflict(local, remote);
+        } catch {
+          syncStatus('error', 'Could not save a local recovery backup before replacing cloud progress (browser storage may be full). Nothing was uploaded.');
+          return { ok: false, reason: 'storage-quota' };
+        }
+      }
       const etag = check.headers?.get('ETag');
       const res = await fetch(endpoint(cfg), {
         method: 'PUT', signal: controller.signal,
@@ -164,9 +172,17 @@ async function performPush({ timeoutMs = 10000, force = false } = {}) {
   } finally { clearTimeout(timeout); }
 }
 export function pushNow(options = {}) {
-  if (activePush) return activePush;
-  activePush = performPush(options).finally(() => { activePush = null; });
-  return activePush;
+  if (activePush) {
+    if (!options.force) return activePush;
+    const prev = activePush;
+    const next = prev.catch(() => {}).then(() => performPush(options));
+    const tracked = next.finally(() => { if (activePush === tracked) activePush = null; });
+    activePush = tracked;
+    return tracked;
+  }
+  const tracked = performPush(options).finally(() => { if (activePush === tracked) activePush = null; });
+  activePush = tracked;
+  return tracked;
 }
 export function schedulePush() {
   if (!isConfigured(getSyncConfig())) return;

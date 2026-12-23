@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getLastSyncStatus, getSyncConfig, getSyncConflict, setSyncConfig, generateToken, pushNow, pullNow, STAGE90_SYNC_EVENT } from '../../utils/syncClient';
+import { getLastSyncStatus, getSyncConfig, getSyncConflict, setSyncConfig, generateToken, pushNow, pullNow, isValidSyncToken, STAGE90_SYNC_EVENT } from '../../utils/syncClient';
 
 const ago = (t) => {
   if (!t) return 'never';
@@ -53,7 +53,7 @@ export default function SyncCard() {
     finally { setBusy(false); setCfg(getSyncConfig()); }
   };
 
-  const ready = /^https?:\/\//.test(cfg.url) && cfg.token.length >= 32;
+  const ready = /^https?:\/\//.test(cfg.url) && isValidSyncToken(cfg.token);
 
   return (
     <div className="bg-gray-800 rounded-2xl p-4 space-y-2.5">

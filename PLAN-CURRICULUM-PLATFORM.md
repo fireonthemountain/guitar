@@ -11,7 +11,7 @@ Turn Guitar Practice into a reliable, adaptive learning platform: one guided dai
 - Existing `stage90` progress must migrate without a reset.
 - The live Vercel app remains the primary client and continues to work as a PWA.
 - Purchased or owned books and course PDFs are private source material and must not be placed in the public application bundle.
-- The canonical intake folder is `/Users/csather/Documents/Guitar Library/Inbox/`; `/Users/csather/Documents/Guitar/` remains a legacy source until inventory and duplicate review are complete.
+- The canonical intake folder is `<private-library-root>/Inbox/` (passed via `--source` or `GUITAR_LIBRARY_DIRS`); `<legacy-guitar-folder>/` remains a legacy source until inventory and duplicate review are complete.
 - Beginner Fingerstyle is the first ingestion pilot because its sequence and exercises are comparatively easy to validate.
 - The current uncommitted edit to `guitar-jam/src/pages/Stage90ProgramPage.jsx` belongs to the user and must be preserved.
 

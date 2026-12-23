@@ -79,12 +79,28 @@ export function queueStage90Snapshot(state, { pending = true } = {}) {
   return queued;
 }
 
-export async function clearPendingStage90Sync(upToRevision = null) {
-  const pending = await readPendingStage90Sync();
-  if (!pending) return false;
-  if (upToRevision !== null && (pending._revision || 0) > upToRevision) return false;
-  await transact(PENDING_SYNC, 'readwrite', (store) => store.delete(STAGE90_ID));
-  return true;
+export function clearPendingStage90Sync(upToRevision = null) {
+  const clearOp = writeQueue.then(async () => {
+    const database = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(PENDING_SYNC, 'readwrite');
+      const store = transaction.objectStore(PENDING_SYNC);
+      let cleared = false;
+      const getReq = store.get(STAGE90_ID);
+      getReq.onsuccess = () => {
+        const pending = getReq.result?.state;
+        if (!pending) return;
+        if (upToRevision !== null && (pending._revision || 0) > upToRevision) return;
+        cleared = true;
+        store.delete(STAGE90_ID);
+      };
+      transaction.oncomplete = () => resolve(cleared);
+      transaction.onerror = () => reject(transaction.error || getReq.error || new Error('IndexedDB transaction failed'));
+      transaction.onabort = () => reject(transaction.error || new Error('IndexedDB transaction was aborted'));
+    });
+  });
+  writeQueue = clearOp.catch(() => {});
+  return clearOp;
 }
 
 export async function initializeStage90IndexedDb(localState, applyLocalState) {

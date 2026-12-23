@@ -15,7 +15,7 @@ export function safeSlug(filename) {
   return path.basename(filename, path.extname(filename))
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
+    .replace(/^-|-$/g, '') || 'document';
 }
 
 function command(name, args) {

@@ -60,6 +60,7 @@ export function normalizeStage90(value) {
     setruns: Array.isArray(parsed.setruns) ? parsed.setruns : [],
     jams: Array.isArray(parsed.jams) ? parsed.jams : [],
     gym: normalizeGym(parsed.gym),
+    ...(parsed.dead90 ? { dead90: normalizeDead90(parsed.dead90) } : {}),
   };
 }
 
@@ -192,7 +193,7 @@ export async function initializeStage90Storage() {
   return result;
 }
 
-export const dateKey = (d) => d.toISOString().slice(0, 10);
+export const dateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function addDays(iso, n) {
   const d = new Date(iso + 'T00:00:00');

@@ -116,11 +116,13 @@ function parseArgs(argv) {
     else if (argv[index] === '--output' && argv[index + 1]) output = path.resolve(argv[++index]);
     else throw new Error(`Unknown or incomplete argument: ${argv[index]}`);
   }
+  if (!sources.length && process.env.GUITAR_LIBRARY_DIRS) {
+    for (const dir of process.env.GUITAR_LIBRARY_DIRS.split(path.delimiter).map((d) => d.trim()).filter(Boolean)) {
+      sources.push(dir);
+    }
+  }
   if (!sources.length) {
-    sources.push(
-      '/Users/csather/Documents/Guitar Library',
-      '/Users/csather/Documents/Guitar',
-    );
+    throw new Error('Pass one or more --source <dir> arguments or set GUITAR_LIBRARY_DIRS.');
   }
   return { sources, output };
 }

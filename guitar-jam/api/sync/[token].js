@@ -9,13 +9,28 @@ import { createHash } from 'node:crypto';
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
 const MAX_BYTES = 512 * 1024;
+const TTL_SECONDS = 365 * 24 * 60 * 60;
 const digest = (body) => createHash('sha1').update(body).digest('hex');
 // The comparison and write run atomically, including concurrent first writes.
 const COMPARE_AND_SET = `
 local current = redis.call('GET', KEYS[1]) or 'null'
 if redis.sha1hex(current) ~= ARGV[1] then return 0 end
-redis.call('SET', KEYS[1], ARGV[2])
+redis.call('SET', KEYS[1], ARGV[2], 'EX', ${TTL_SECONDS})
 return 1`;
+
+function allowedOrigin(req) {
+  const origin = typeof req.headers?.origin === 'string' ? req.headers.origin : '';
+  if (!origin) return null;
+  const configured = (process.env.SYNC_ALLOWED_ORIGIN || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (configured.includes(origin)) return origin;
+  try {
+    const parsed = new URL(origin);
+    const host = typeof req.headers?.host === 'string' ? req.headers.host.toLowerCase() : '';
+    if (host && parsed.host.toLowerCase() === host) return origin;
+    if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') return origin;
+  } catch {}
+  return null;
+}
 
 function redisEnv() {
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -38,7 +53,11 @@ async function redis(env, cmd) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const corsOrigin = allowedOrigin(req);
+  if (corsOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', corsOrigin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, If-Match');
   res.setHeader('Access-Control-Expose-Headers', 'ETag');
@@ -47,7 +66,7 @@ export default async function handler(req, res) {
   if (!['GET', 'PUT'].includes(req.method)) return res.status(405).json({ error: 'method not allowed' });
 
   const token = req.query?.token;
-  if (!TOKEN_RE.test(token || '')) return res.status(404).json({ error: 'not found' });
+  if (typeof token !== 'string' || !TOKEN_RE.test(token)) return res.status(404).json({ error: 'not found' });
 
   const env = redisEnv();
   if (!env) {

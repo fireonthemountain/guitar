@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import DATA from '../data/curriculum.json';
 import TabBlock from '../components/guitar/TabBlock';
@@ -12,6 +12,7 @@ import { NOTE_NAMES } from '../utils/guitarScales';
 import { SKILL_TRACKS } from '../data/skillTracks';
 import { flattenExercises, localDateKey } from '../utils/practiceEngine';
 import { loadStage90, normalizeDead90, saveStage90 } from '../utils/stage90';
+import { STAGE90_SYNC_EVENT } from '../utils/syncClient';
 import { todayTrainPlan, trainBudgetMinutes } from '../utils/trainLink';
 import TrainTodayCard from '../components/train/TrainTodayCard';
 
@@ -215,7 +216,8 @@ function Ring({ day, completed }) {
 export default function DeadProgramPage({ onOpenTrain }) {
   const [state, setState] = useState(loadState);
   const [saveError, setSaveError] = useState(false);
-  const [trainState] = useState(loadStage90);
+  const [trainState, setTrainState] = useState(loadStage90);
+  const didMountRef = useRef(false);
   const [day, setDay] = useState(() => {
     const q = parseInt(new URLSearchParams(window.location.search).get('day'), 10);
     return q >= 1 && q <= 90 ? q : firstIncomplete(loadState().completed);
@@ -225,6 +227,29 @@ export default function DeadProgramPage({ onOpenTrain }) {
   const [optionsOpen, setOptionsOpen] = useState(false);
 
   useEffect(() => {
+    const refreshTrain = () => setTrainState(loadStage90());
+    window.addEventListener('storage', refreshTrain);
+    window.addEventListener(STAGE90_SYNC_EVENT, refreshTrain);
+    return () => {
+      window.removeEventListener('storage', refreshTrain);
+      window.removeEventListener(STAGE90_SYNC_EVENT, refreshTrain);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      // Only migrate an existing legacy dead90 key into stage90 on mount;
+      // never write an empty dead90 object or bump _revision on a read-only view.
+      const current = loadStage90();
+      let hasLegacy = false;
+      try { hasLegacy = Boolean(localStorage.getItem(KEY)); } catch {}
+      if (!current.dead90 && hasLegacy) {
+        const result = saveStage90({ ...current, dead90: state });
+        setSaveError(!result.ok);
+      }
+      return;
+    }
     // Read the latest shared blob so course edits cannot erase Train reps.
     const result = saveStage90({ ...loadStage90(), dead90: state });
     setSaveError(!result.ok);
